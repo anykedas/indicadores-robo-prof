@@ -23,13 +23,29 @@ Abra [localhost:3080](http://localhost:3080). Aguarde a primeira sincronização
 5. Em Backtest, envie o CSV da aba Operações com Abertura e Res. Operação em reais. Confira as linhas ignoradas. O saldo e o drawdown usam resultados ordenados por abertura. Horários sem informação de hora aparecem às 00h. A opção de análise envia as métricas e o código ao Gemini.
 6. Projetos permite exportar JSON com o histórico e importar cópias. Esse arquivo inclui conversas, código e relatórios. Guarde-o fora do Git.
 
+## Provedores e servidor local
+
+Em Configurações, selecione Gemini, LM Studio, OpenRouter ou OpenAI compatível. Salve a conexão para carregar os modelos e teste um modelo para ativá-lo. Cada perfil mantém sua própria configuração. Não há troca automática para outro provedor em caso de falha.
+
+- [LM Studio](https://lmstudio.ai/docs/developer/openai-compat) — carregue o modelo no PC com GPU, inicie o servidor e habilite o acesso pela rede local. Informe a URL real, por exemplo `http://192.168.1.50:1234/v1`. Permita a porta apenas na rede confiável. Se o servidor exigir autenticação, informe o token. Para o próprio host Docker, use `host.docker.internal`. Ajuste o contexto conforme a memória disponível e o tamanho do histórico e dos documentos.
+- [OpenRouter](https://openrouter.ai/docs/api/reference/overview) — use uma chave própria. O catálogo pode listar modelos com saldo ou permissões adicionais.
+- Outros serviços devem oferecer uma URL base HTTPS, listagem em GET /models e POST /chat/completions. O modelo precisa devolver JSON de texto com os campos message e code.
+
+## Biblioteca e aprendizado
+
+A Central NTSL mostra referências externas e memória pessoal separadamente. O worker carrega revisões fixas dos projetos MIT [automations-ntsl](https://github.com/ivo-junior/automations-ntsl), [trading-indicators](https://github.com/Itisfilipe/trading-indicators) e [profit-ntsl-risco](https://github.com/RMandarino/profit-ntsl-risco). Os exemplos são lidos como texto, filtrados e deduplicados. Cada exemplo apresenta a fonte e a licença. A seleção automática não comprova compilação ou desempenho.
+
+Use Corrigir erro do Profit na versão que falhou. O log fica associado ao código. Ao confirmar a compilação da correção, o Studio passa a consultar a diferença e o código confirmado em solicitações relacionadas do mesmo tipo. A recuperação de referências não altera os pesos do modelo. Logs antigos sem vínculo explícito não são associados por aproximação.
+
+Em Versões, retire registros da memória ou reinclua-os. Em Central NTSL, pause a recuperação entre projetos. A pausa não remove o histórico do projeto aberto. Exportações e duplicações incluem informações das versões. Antes de usar a memória, confira a procedência dos backups importados.
+
 ## Dados e privacidade
 
 A interface não tem login. Use somente em máquina confiável. Mantenha o endereço de publicação em 127.0.0.1 e não exponha os serviços à rede. O banco confia na rede interna isolada do Compose. Outros processos com acesso local podem usar o serviço.
 
 A API armazena a chave do Gemini com AES-256-GCM no banco. O segredo de criptografia reside no volume keys. O volume db guarda projetos, configurações e o índice. O volume cache guarda o modelo local de embeddings. Pessoas com acesso administrativo ao Docker podem ler esses volumes. Não execute docker compose down -v se quiser preservar os dados.
 
-O Gemini recebe instruções, histórico recente, código, logs fornecidos e trechos relevantes da base, inclusive de documentos pessoais. Evite dados sensíveis. O contador considera gerações do chat e revisões automáticas. Verifique custos e cotas no Google.
+O provedor ativo recebe instruções, histórico recente, código, logs fornecidos e trechos relevantes da base, inclusive de documentos pessoais e da memória habilitada. Evite dados sensíveis. O contador considera o consumo informado nas gerações do chat e revisões automáticas. Verifique custos e cotas com o provedor.
 
 ## Manutenção e testes
 

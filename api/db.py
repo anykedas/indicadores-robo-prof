@@ -15,6 +15,7 @@ def init():
         c.execute("select pg_advisory_xact_lock(3080)")
         c.execute("""
         create extension if not exists vector;
+        create table if not exists examples(id text primary key,kind text,title text,body text,url text,license text,embedding vector(384));
         create table if not exists settings(k text primary key,v jsonb);
         create table if not exists projects(id uuid primary key, data jsonb, updated timestamptz default now());
         create table if not exists docs(id text primary key,title text,body text,official boolean,embedding vector(384));

@@ -1,4 +1,5 @@
 from db import *
+from examples import refresh
 import time,httpx,concurrent.futures,traceback
 base='https://www.nelogica.com.br/manual-ntsl/content/pt-br/'
 init()
@@ -38,7 +39,15 @@ def index():
         put('vectors',True)
 
 retry=0
+examples_retry=0
 while True:
+    if time.time()>examples_retry:
+        try:
+            refresh()
+            examples_retry=time.time()+86400
+        except Exception:
+            traceback.print_exc()
+            examples_retry=time.time()+600
     if get('refresh') or (time.time()>retry and time.time()-get('manual',{}).get('synced',0)>604800):
         put('refresh',False)
         try: sync()

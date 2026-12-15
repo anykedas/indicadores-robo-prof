@@ -1,4 +1,5 @@
 "use client";
+import Knowledge from "./Library";
 import React, { useEffect, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import { Button as B } from "./button";
@@ -103,6 +104,8 @@ function version(code: string, label: string, errors: string[] = []) {
 }
 export default function App() {
   const [page, go] = useState(0),
+    [provider, P] = useState("Gemini"),
+    [base, Base] = useState(""),
     [pending, setPending] = useState(""),
     [failure, setFailure] = useState(""),
     [st, S] = useState<any>({}),
@@ -150,6 +153,8 @@ export default function App() {
       const s = await api("status");
       S(s);
       G(s.model);
+      P(s.provider);
+      Base(s.profiles[s.provider]?.base || "");
       L(await api("projects"));
     });
     const t = setInterval(
@@ -222,16 +227,17 @@ export default function App() {
   }
   async function config(data: any) {
     await run(async () => {
-      const s = await api("config", data);
+      const s = await api("config", { ...data, provider, base });
       S(s);
       K("");
-      G(s.model);
+      G(s.profiles[provider]?.model || "");
+      Base(s.profiles[provider]?.base || "");
       say(
-        s.model
-          ? "Modelo conectado"
-          : s.configured
-            ? "Modelos carregados"
-            : "Chave removida",
+        data.clear
+          ? "Configuração removida"
+          : data.model
+            ? "Modelo conectado"
+            : "Modelos carregados",
       );
     });
   }
@@ -248,6 +254,20 @@ export default function App() {
           : text;
       setPending(prompt);
       setFailure("");
+      const versions = p.versions.slice();
+      let fixOf = v?.profitLog ? versions.length - 1 : v?.fixOf;
+      if (log && !analysis && p.code) {
+        if (p.code !== v?.code) versions.push(version(p.code, "Edição manual"));
+        fixOf = versions.length - 1;
+        versions[fixOf] = {
+          ...versions[fixOf],
+          profitLog: text,
+          status: "Com erros",
+          forgotten: false,
+        };
+        patch({ versions: [...versions] });
+        await queue.current;
+      }
       const r = await api("chat", {
         prompt,
         kind: p.kind,
@@ -255,28 +275,28 @@ export default function App() {
         history: p.messages
           .slice(-16)
           .map(({ role, text }: any) => ({ role, text })),
-      }).catch((error) => {
-        setFailure(error.message || "O chat foi interrompido. Tente novamente.");
-        throw error;
-      }).finally(() => setPending(""));
+      })
+        .catch((error) => {
+          setFailure(
+            error.message || "O chat foi interrompido. Tente novamente.",
+          );
+          throw error;
+        })
+        .finally(() => setPending(""));
       const messages = [
         ...p.messages,
         { role: "Você", text: prompt },
-        { role: "Gemini", text: r.message, sources: r.sources },
+        { role: st.provider, text: r.message, sources: r.sources },
       ];
       const code = analysis ? "" : r.code;
-      let versions = p.versions.slice();
       if (code) {
-        if (p.code && p.code !== v?.code)
+        if (p.code && p.code !== versions.at(-1)?.code)
           versions.push(version(p.code, "Edição manual"));
-        if (log && versions.length)
-          versions[versions.length - 1] = {
-            ...versions.at(-1),
-            status: "Com erros",
-          };
-        versions.push(
-          version(code, log ? "Correção" : prompt.slice(0, 65), r.errors),
-        );
+        versions.push({
+          ...version(code, log ? "Correção" : prompt.slice(0, 65), r.errors),
+          fixOf:
+            v?.status === "Compilado no Profit" && !log ? undefined : fixOf,
+        });
       }
       patch({ messages, versions, code: code || p.code });
       A("");
@@ -441,7 +461,7 @@ export default function App() {
           <div className="connection">
             <b>
               <i className={st.model ? "ok" : ""} />{" "}
-              {st.model ? "Gemini ativo" : "Gemini pendente"}
+              {st.model ? st.provider + " ativo" : "IA pendente"}
             </b>
             <small className="truncate">
               {st.model || "Configure sua chave de API"}
@@ -506,8 +526,8 @@ export default function App() {
                     <em>PROFIT PRO &nbsp; / &nbsp; NTSL</em>
                     <h1>O que vamos criar?</h1>
                     <p>
-                      Descreva sua estratégia e desenvolva o código com o
-                      Gemini.
+                      Descreva sua estratégia e desenvolva o código com
+                      {st.provider || "IA"}.
                     </p>
                     <div className="tools mt-6">
                       <B className="primary" onClick={() => create("Robô")}>
@@ -555,7 +575,7 @@ export default function App() {
                   <button className="notice row" onClick={() => go(3)}>
                     <Settings2 />
                     <div className="flex-1">
-                      <strong>Conecte o Google AI Studio</strong>
+                      <strong>Conecte um provedor de IA</strong>
                       <p>
                         Salve a chave e selecione o modelo para iniciar uma
                         conversa.
@@ -661,6 +681,7 @@ export default function App() {
             {page === 2 && (
               <>
                 <h1>Central NTSL</h1>
+                <Knowledge api={api} say={say} />
                 <article>
                   <h3>
                     Manual oficial {st.manual?.version} · {st.manual?.date}
@@ -710,25 +731,76 @@ export default function App() {
               <>
                 <h1>Configurações</h1>
                 <article>
-                  <h2>Google AI Studio</h2>
+                  <h2>Provedor de IA</h2>
                   <p>
-                    Os chats, códigos e trechos consultados são enviados ao
-                    Google. O uso pode consumir cotas e gerar cobranças.
+                    Ativo •{" "}
+                    {st.model ? st.provider + " / " + st.model : "Nenhum"}
                   </p>
-                  <a
-                    href="https://aistudio.google.com/apikey"
-                    target="_blank"
-                    rel="noreferrer"
+                  <select
+                    className="w-full my-4"
+                    value={provider}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const name = e.target.value;
+                      P(name);
+                      K("");
+                      Base(st.profiles[name]?.base || "");
+                      G(st.profiles[name]?.model || "");
+                    }}
                   >
-                    Obter chave no Google AI Studio ↗
-                  </a>
-                  <h3 className="mt-6">1. Chave de API</h3>
+                    <option value="Gemini">Google AI Studio (Gemini)</option>
+                    <option>LM Studio</option>
+                    <option>OpenRouter</option>
+                    <option>OpenAI compatível</option>
+                  </select>
+                  {["LM Studio", "OpenAI compatível"].includes(provider) && (
+                    <>
+                      <h3>URL base da API</h3>
+                      <input
+                        value={base}
+                        placeholder={
+                          provider === "LM Studio"
+                            ? "http://192.168.1.50:1234/v1"
+                            : "https://servidor/v1"
+                        }
+                        onChange={(e) => {
+                          Base(e.target.value);
+                          G("");
+                        }}
+                      />
+                      {provider === "LM Studio" && (
+                        <p>
+                          Ative o servidor no LM Studio e permita acesso na rede
+                          local. Use o IP do outro PC. HTTP deve ser usado
+                          somente em rede confiável.
+                        </p>
+                      )}
+                    </>
+                  )}
+                  <p>
+                    Conversas, código e referências são enviados ao provedor
+                    ativo. Serviços externos podem gerar cobranças. A troca
+                    ocorre ao testar e salvar o modelo.
+                  </p>
+                  {provider === "Gemini" && (
+                    <a
+                      href="https://aistudio.google.com/apikey"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Obter chave no Google AI Studio ↗
+                    </a>
+                  )}
+                  <h3 className="mt-6">
+                    1. Chave de API{" "}
+                    {provider === "LM Studio" ? "(opcional)" : ""}
+                  </h3>
                   <input
                     type="password"
                     autoComplete="off"
                     placeholder={
-                      st.configured
-                        ? "••••••••••••  Chave salva"
+                      st.profiles?.[provider]?.models?.length
+                        ? "Conexão salva • deixe vazio para manter"
                         : "Cole sua chave aqui"
                     }
                     value={key}
@@ -737,12 +809,17 @@ export default function App() {
                   <div className="tools my-4">
                     <B
                       className="primary"
-                      disabled={busy || !key.trim()}
+                      disabled={
+                        busy ||
+                        (!key.trim() &&
+                          provider !== "LM Studio" &&
+                          !st.profiles?.[provider]?.models?.length)
+                      }
                       onClick={() => config({ key })}
                     >
                       Salvar e conectar
                     </B>
-                    {st.configured && (
+                    {st.profiles?.[provider]?.models?.length > 0 && (
                       <>
                         <B disabled={busy} onClick={() => config({})}>
                           Atualizar lista
@@ -765,7 +842,7 @@ export default function App() {
                     onChange={(e) => G(e.target.value)}
                   >
                     <option value="">Selecione o modelo</option>
-                    {st.models?.map((x: string) => (
+                    {st.profiles?.[provider]?.models?.map((x: string) => (
                       <option key={x} value={x}>
                         {x}
                         {/exp|preview/.test(x) ? " • experimental" : ""}
@@ -774,7 +851,12 @@ export default function App() {
                   </select>
                   <B
                     className="primary mt-4"
-                    disabled={!model || busy}
+                    disabled={
+                      !model ||
+                      busy ||
+                      !!key ||
+                      base !== (st.profiles?.[provider]?.base || "")
+                    }
                     onClick={() => config({ model })}
                   >
                     Salvar e testar modelo
@@ -821,7 +903,7 @@ export default function App() {
                 <div className="feed">
                   {!st.model && (
                     <B className="primary" onClick={() => go(3)}>
-                      Conectar Gemini <ChevronRight />
+                      Conectar IA <ChevronRight />
                     </B>
                   )}
                   {!p.messages.length && (
@@ -882,15 +964,26 @@ export default function App() {
                       )}
                     </article>
                   ))}
-                  {pending && <>
-                    <article className="mine whitespace-pre-wrap">{pending}</article>
-                    <p role="status">Consultando o manual e aguardando o Gemini…</p>
-                  </>}
-                  {failure && <article role="status">
-                    <strong>O Gemini não respondeu</strong>
-                    <p>{failure}</p>
-                    <p>Seu texto foi mantido. Você pode reenviar ou trocar o modelo em Configurações.</p>
-                  </article>}
+                  {pending && (
+                    <>
+                      <article className="mine whitespace-pre-wrap">
+                        {pending}
+                      </article>
+                      <p role="status">
+                        Consultando a biblioteca e aguardando {st.provider}…
+                      </p>
+                    </>
+                  )}
+                  {failure && (
+                    <article role="status">
+                      <strong>O provedor não respondeu</strong>
+                      <p>{failure}</p>
+                      <p>
+                        Seu texto foi mantido. Você pode reenviar ou trocar o
+                        modelo em Configurações.
+                      </p>
+                    </article>
+                  )}
                   <div ref={end} />
                 </div>
                 <div className="composer">
@@ -992,6 +1085,26 @@ export default function App() {
                           <small>
                             {a.date} · {a.status}
                           </small>
+                          {(a.profitLog ||
+                            a.status === "Compilado no Profit") && (
+                            <B
+                              disabled={busy}
+                              onClick={() =>
+                                patch({
+                                  versions: p.versions.map(
+                                    (x: any, j: number) =>
+                                      j === i
+                                        ? { ...x, forgotten: !a.forgotten }
+                                        : x,
+                                  ),
+                                })
+                              }
+                            >
+                              {a.forgotten
+                                ? "Incluir na memória"
+                                : "Retirar da memória"}
+                            </B>
+                          )}
                         </div>
                         <B
                           onClick={() => {
@@ -1061,6 +1174,9 @@ export default function App() {
                           });
                           const nv = {
                             ...version(p.code, "Revisão local", errors),
+                            fixOf: v?.profitLog
+                              ? p.versions.length - 1
+                              : v?.fixOf,
                             status: errors.length ? "Com avisos" : "Revisado",
                           };
                           patch({ versions: [...p.versions, nv] });
@@ -1071,13 +1187,29 @@ export default function App() {
                       Revisar e salvar
                     </B>
                     <B
-                      disabled={busy || !v || v.code !== p.code}
+                      disabled={busy || !p.code}
                       onClick={() => {
-                        if (confirm("Esta versão compilou no Profit?"))
+                        if (
+                          confirm(
+                            "Esta versão compilou no Profit? Ela poderá ser consultada em outros projetos e enviada ao provedor ativo.",
+                          )
+                        )
                           patch({
                             versions: [
-                              ...p.versions.slice(0, -1),
-                              { ...v, status: "Compilado no Profit" },
+                              ...(v?.code === p.code
+                                ? p.versions.slice(0, -1)
+                                : p.versions),
+                              {
+                                ...(v?.code === p.code
+                                  ? v
+                                  : version(p.code, "Edição manual")),
+                                fixOf: v?.profitLog
+                                  ? p.versions.length - 1
+                                  : v?.fixOf,
+                                profitLog: undefined,
+                                forgotten: false,
+                                status: "Compilado no Profit",
+                              },
                             ],
                           });
                       }}
@@ -1159,7 +1291,7 @@ export default function App() {
                     )
                   }
                 >
-                  Analisar com Gemini
+                  Analisar com IA
                 </B>
               </>
             )}

@@ -40,7 +40,7 @@ class Tests(unittest.TestCase):
         fake=MagicMock()
         fake.__enter__.return_value=fake
         fake.models.generate_content.return_value=SimpleNamespace(text='{',usage_metadata=SimpleNamespace(total_token_count=4))
-        with patch.object(main,'client',return_value=fake),patch.object(main,'get',side_effect=lambda k,*a:'test' if k=='model' else 0),patch.object(main,'put'),patch.object(main,'search',return_value=[]),patch.object(main,'refs',return_value={'plot':'Plot'}):
+        with patch.object(main,'client',return_value=fake),patch.object(main,'get',side_effect=lambda k,*a:'test' if k=='model' else 'Gemini' if k=='active' else 0),patch.object(main.knowledge,'retrieve',return_value=[]),patch.object(main,'put'),patch.object(main,'search',return_value=[]),patch.object(main,'refs',return_value={'plot':'Plot'}):
             with self.assertRaises(main.HTTPException) as ctx:
                 main.chat(dict(kind='Robô',prompt='teste',code=''))
             self.assertEqual(ctx.exception.status_code,502)
@@ -83,7 +83,7 @@ class Tests(unittest.TestCase):
         def response(code):
             return SimpleNamespace(text=main.json.dumps(dict(message='ok',code=code)),usage_metadata=SimpleNamespace(total_token_count=2))
         fake.models.generate_content.side_effect=[response('begin'),response('begin Plot(Close); end;')]
-        with patch.object(main,'client',return_value=fake),patch.object(main,'get',side_effect=lambda k,*a:'test' if k=='model' else 0),patch.object(main,'put'),patch.object(main,'search',return_value=[]),patch.object(main,'refs',return_value={'plot':'Plot'}):
+        with patch.object(main,'client',return_value=fake),patch.object(main,'get',side_effect=lambda k,*a:'test' if k=='model' else 'Gemini' if k=='active' else 0),patch.object(main.knowledge,'retrieve',return_value=[]),patch.object(main,'put'),patch.object(main,'search',return_value=[]),patch.object(main,'refs',return_value={'plot':'Plot'}):
             result=main.chat(dict(kind='Indicador',prompt='teste',code=''))
             self.assertEqual(result['errors'],[])
             self.assertEqual(result['code'],'begin Plot(Close); end;')
