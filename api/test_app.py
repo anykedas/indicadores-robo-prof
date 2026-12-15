@@ -6,6 +6,27 @@ from report import report
 from checks import validate
 
 class Tests(unittest.TestCase):
+    def test_review_timeout_keeps_complete_code(self):
+        fake=MagicMock()
+        code='begin UnlistedFunction(1); end;'
+        first=SimpleNamespace(text=main.json.dumps(dict(message='ok',code=code)),usage_metadata=None)
+        fake.models.generate_content.side_effect=[first,TimeoutError()]
+        with patch.object(main,'get',return_value=0),patch.object(main,'put'):
+            result=main.generate(fake,'test','prompt',{'kind':'Indicador'},{},[])
+        self.assertEqual(result['code'],code)
+        self.assertIn('interrompida',result['message'])
+        self.assertTrue(result['errors'])
+
+    def test_retry_unavailable(self):
+        fake=MagicMock()
+        err=Exception()
+        err.code=503
+        fake.models.generate_content.side_effect=[err,SimpleNamespace(text='{"message":"ok","code":""}',usage_metadata=None)]
+        with patch.object(main,'get',return_value=0),patch.object(main,'put'),patch.object(main.time,'sleep'):
+            result=main.generate(fake,'test','prompt',{'kind':'Indicador'},{},[])
+        self.assertEqual(result['message'],'ok')
+        self.assertEqual(fake.models.generate_content.call_count,2)
+
     def test_api_failures(self):
         for code,msg in [(400,'chave'),(403,'negado'),(429,'Cota'),(503,'conexão')]:
             error=Exception('secret')

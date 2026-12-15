@@ -103,6 +103,8 @@ function version(code: string, label: string, errors: string[] = []) {
 }
 export default function App() {
   const [page, go] = useState(0),
+    [pending, setPending] = useState(""),
+    [failure, setFailure] = useState(""),
     [st, S] = useState<any>({}),
     [list, L] = useState<any[]>([]),
     [id, I] = useState(""),
@@ -195,6 +197,7 @@ export default function App() {
     save({ ...p, ...d, updated: stamp() });
   }
   function open(x: any) {
+    setFailure("");
     I(x.id);
     go(4);
     H(false);
@@ -243,6 +246,8 @@ export default function App() {
         log && !analysis
           ? "Corrija o código completo usando o log do Profit:\n" + text
           : text;
+      setPending(prompt);
+      setFailure("");
       const r = await api("chat", {
         prompt,
         kind: p.kind,
@@ -250,7 +255,10 @@ export default function App() {
         history: p.messages
           .slice(-16)
           .map(({ role, text }: any) => ({ role, text })),
-      });
+      }).catch((error) => {
+        setFailure(error.message || "O chat foi interrompido. Tente novamente.");
+        throw error;
+      }).finally(() => setPending(""));
       const messages = [
         ...p.messages,
         { role: "Você", text: prompt },
@@ -874,7 +882,15 @@ export default function App() {
                       )}
                     </article>
                   ))}
-                  {busy && <p>Processando…</p>}
+                  {pending && <>
+                    <article className="mine whitespace-pre-wrap">{pending}</article>
+                    <p role="status">Consultando o manual e aguardando o Gemini…</p>
+                  </>}
+                  {failure && <article role="status">
+                    <strong>O Gemini não respondeu</strong>
+                    <p>{failure}</p>
+                    <p>Seu texto foi mantido. Você pode reenviar ou trocar o modelo em Configurações.</p>
+                  </article>}
                   <div ref={end} />
                 </div>
                 <div className="composer">

@@ -1,6 +1,6 @@
 from db import *
 from checks import validate
-import base64,os,io,uuid,json
+import base64,os,io,uuid,json,time,logging
 from pathlib import Path
 from google import genai
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -28,12 +28,18 @@ def client(key=None):
         if not get('key'): raise HTTPException(400,'Configure sua chave em Configurações.')
         b=base64.b64decode(get('key'))
         key=aes.decrypt(b[:12],b[12:],None).decode()
-    return genai.Client(api_key=key,http_options={'timeout':60000})
+    return genai.Client(api_key=key,http_options={'timeout':150000,'retry_options':{'attempts':1}})
 
 def remote(fn):
     try: return fn()
     except HTTPException: raise
     except Exception as e:
+        code=getattr(e,'code',None)
+        logging.warning("Gemini: %s status=%s",type(e).__name__,code)
+        if code in (408,504) or 'timeout' in type(e).__name__.lower() or 'timed out' in str(e).lower():
+            raise HTTPException(504,'O Gemini demorou para responder. Reenvie a mensagem ou escolha outro modelo.') from None
+        if code in (500,502,503):
+            raise HTTPException(503,'Falha na conexão com o Gemini. Serviço temporariamente indisponível.') from None
         if 'API_KEY_INVALID' in str(e) or 'API key not valid' in str(e):
             raise HTTPException(400,'Chave de API inválida. Confira a chave no Google AI Studio.') from None
         msg={400:'Confira chave, modelo e formato da solicitação.',401:'Chave inválida.',403:'Acesso negado pela API.',404:'Modelo indisponível.',429:'Cota excedida. Confira os limites no Google AI Studio.'}
@@ -140,20 +146,40 @@ def chat(d:dict):
         return generate(g,name,prompt,d,catalog,hits)
 
 def generate(g,name,prompt,d,catalog,hits):
+    started=time.monotonic()
+    last=None
     for attempt in range(3):
-        r=remote(lambda:g.models.generate_content(model=name,contents=prompt,config={
-            'system_instruction':SYSTEM,'response_mime_type':'application/json',
-            'response_schema':{'type':'OBJECT','properties':{'message':{'type':'STRING'},'code':{'type':'STRING'}},'required':['message','code']}}))
-        put('tokens',get('tokens',0)+(r.usage_metadata.total_token_count or 0))
+        try:
+            for retry in range(2):
+                remaining=315-(time.monotonic()-started)
+                if remaining<5: raise HTTPException(504,'Tempo de processamento esgotado. Tente novamente.')
+                try:
+                    r=remote(lambda:g.models.generate_content(model=name,contents=prompt,config={
+                        'http_options':{'timeout':int(min(150,remaining)*1000)},
+                        'system_instruction':SYSTEM,'response_mime_type':'application/json',
+                        'response_schema':{'type':'OBJECT','properties':{'message':{'type':'STRING'},'code':{'type':'STRING'}},'required':['message','code']}}))
+                    break
+                except HTTPException as exc:
+                    if retry or exc.status_code!=503: raise
+                    time.sleep(2)
+        except HTTPException:
+            if not last: raise
+            return last
+        put('tokens',get('tokens',0)+(getattr(r.usage_metadata,'total_token_count',0) or 0))
         try:
             out=json.loads(r.text)
             code=out['code'].strip()
             if not isinstance(out['message'],str): raise ValueError()
-        except Exception: raise HTTPException(502,'Resposta incompleta. Versão anterior preservada.')
+        except Exception:
+            if last: return last
+            raise HTTPException(502,'Resposta incompleta. Versão anterior preservada.')
         errors=validate(code,d['kind'],catalog) if code else []
         if not errors: break
+        if re.search(r'\bend\s*[.;]?\s*$',re.sub('//.*','',code),re.I) and '\x60\x60\x60' not in code:
+            last=dict(message=out['message']+' Revisão automática interrompida. Verifique os avisos antes de compilar.',code=code,errors=errors,sources=[{'id':h['id'],'title':h['title'],'official':h['official']} for h in hits])
         funcs=set(re.findall(r'\b(\w+)\s*\(',code.lower()))
         prompt+='\nRevise e devolva o código completo:\n'+code+'\n'+str(errors)+'\n'+'\n'.join(catalog[f][:1500] for f in sorted(funcs) if f in catalog)[:12000]
     if code and (not re.search(r'\bend\s*[.;]?\s*$',re.sub('//.*','',code),re.I) or '\x60\x60\x60' in code):
+        if last: return last
         raise HTTPException(502,'Código possivelmente truncado. Versão anterior preservada.')
     return dict(message=out['message'],code=code,errors=errors,sources=[{'id':r['id'],'title':r['title'],'official':r['official']} for r in hits])
