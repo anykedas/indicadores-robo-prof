@@ -1,0 +1,43 @@
+x-python: &python
+  image: ntsl-local
+  restart: unless-stopped
+  volumes:
+    - cache:/root/.cache
+  depends_on:
+    database:
+      condition: service_healthy
+services:
+  database:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+      retries: 30
+    restart: unless-stopped
+  api:
+    <<: *python
+    build: ./api
+    volumes:
+      - cache:/root/.cache
+      - keys:/keys
+  worker:
+    <<: *python
+    pull_policy: never
+    depends_on:
+      api:
+        condition: service_started
+    command: python -u worker.py
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:3080:3000"
+    restart: unless-stopped
+    depends_on: [api]
+volumes:
+  db:
+  cache:
+  keys:

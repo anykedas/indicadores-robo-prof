@@ -1,0 +1,22 @@
+{
+  "private": true,
+  "dependencies": {
+    "next": "16",
+    "react": "19",
+    "react-dom": "19",
+    "@monaco-editor/react": "4",
+    "monaco-editor": "0.55.1",
+    "recharts": "3",
+    "lucide-react": "latest",
+    "tailwindcss": "4",
+    "@tailwindcss/postcss": "4",
+    "typescript": "5",
+    "@types/react": "19",
+    "@types/node": "24",
+    "@types/react-dom": "19",
+    "@radix-ui/react-slot": "latest",
+    "class-variance-authority": "latest",
+    "tailwind-merge": "latest",
+    "clsx": "latest"
+  }
+}
