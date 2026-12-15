@@ -34,6 +34,8 @@ def remote(fn):
     try: return fn()
     except HTTPException: raise
     except Exception as e:
+        if 'API_KEY_INVALID' in str(e) or 'API key not valid' in str(e):
+            raise HTTPException(400,'Chave de API inválida. Confira a chave no Google AI Studio.') from None
         msg={400:'Confira chave, modelo e formato da solicitação.',401:'Chave inválida.',403:'Acesso negado pela API.',404:'Modelo indisponível.',429:'Cota excedida. Confira os limites no Google AI Studio.'}
         raise HTTPException(502,msg.get(getattr(e,'code',0),'Falha na conexão com o Gemini. Tente novamente.')) from None
 
@@ -57,13 +59,15 @@ def config(d:dict):
     elif d.get('model'):
         name=d['model']
         if name not in get('models',[]): raise HTTPException(400,'Atualize a lista.')
-        result=remote(lambda:client().models.generate_content(model=name,contents='Responda apenas em JSON com um campo ok igual a true.',config={'response_mime_type':'application/json','response_schema':{'type':'OBJECT','properties':{'ok':{'type':'BOOLEAN'}},'required':['ok']}}))
+        with client() as g:
+            result=remote(lambda:g.models.generate_content(model=name,contents='Responda apenas em JSON com um campo ok igual a true.',config={'response_mime_type':'application/json','response_schema':{'type':'OBJECT','properties':{'ok':{'type':'BOOLEAN'}},'required':['ok']}}))
         if not result.text: raise HTTPException(400,'Modelo sem saída de texto.')
         put('model',name)
     else:
         key=d.get('key','').strip()
-        models=remote(lambda:[m.name.removeprefix('models/') for m in client(key).models.list()
-            if 'generateContent' in (m.supported_actions or []) and not re.search('image|tts|audio|robotics|computer-use',m.name,re.I)])
+        with client(key) as g:
+            models=remote(lambda:[m.name.removeprefix('models/') for m in g.models.list()
+                if m.name and 'generateContent' in (m.supported_actions or []) and not re.search('image|tts|audio|robotics|computer-use',m.name,re.I)])
         if not models: raise HTTPException(400,'Nenhum modelo compatível.')
         if key:
             nonce=os.urandom(12)
@@ -132,7 +136,10 @@ def chat(d:dict):
     hits=search(term,True)[:10]
     context=[r['title']+'\n'+r['body'][:3400] for r in hits]
     prompt=json.dumps({**d,'manual':context},ensure_ascii=False)
-    g=client()
+    with client() as g:
+        return generate(g,name,prompt,d,catalog,hits)
+
+def generate(g,name,prompt,d,catalog,hits):
     for attempt in range(3):
         r=remote(lambda:g.models.generate_content(model=name,contents=prompt,config={
             'system_instruction':SYSTEM,'response_mime_type':'application/json',

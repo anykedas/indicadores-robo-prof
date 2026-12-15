@@ -17,6 +17,7 @@ class Tests(unittest.TestCase):
 
     def test_truncated_response(self):
         fake=MagicMock()
+        fake.__enter__.return_value=fake
         fake.models.generate_content.return_value=SimpleNamespace(text='{',usage_metadata=SimpleNamespace(total_token_count=4))
         with patch.object(main,'client',return_value=fake),patch.object(main,'get',side_effect=lambda k,*a:'test' if k=='model' else 0),patch.object(main,'put'),patch.object(main,'search',return_value=[]),patch.object(main,'refs',return_value={'plot':'Plot'}):
             with self.assertRaises(main.HTTPException) as ctx:
@@ -38,10 +39,16 @@ class Tests(unittest.TestCase):
 
     def test_model_selection(self):
         fake=MagicMock()
-        fake.models.list.return_value=[SimpleNamespace(name='models/test',supported_actions=['generateContent']),SimpleNamespace(name='models/embed',supported_actions=['embedContent'])]
+        fake.__enter__.return_value=fake
+        def available():
+            self.assertTrue(fake.__enter__.called)
+            self.assertFalse(fake.__exit__.called)
+            yield from [SimpleNamespace(name='models/test',supported_actions=['generateContent']),SimpleNamespace(name='models/embed',supported_actions=['embedContent'])]
+        fake.models.list.side_effect=available
         db={}
         with patch.object(main,'client',return_value=fake),patch.object(main,'put',side_effect=db.__setitem__),patch.object(main,'get',side_effect=db.get),patch.object(main,'status'):
             main.config({'key':'test-secret'})
+            fake.__exit__.assert_called_once()
             self.assertNotIn('test-secret',db['key'])
             self.assertEqual(db['models'],['test'])
             main.config({'model':'test'})
@@ -51,6 +58,7 @@ class Tests(unittest.TestCase):
 
     def test_review(self):
         fake=MagicMock()
+        fake.__enter__.return_value=fake
         def response(code):
             return SimpleNamespace(text=main.json.dumps(dict(message='ok',code=code)),usage_metadata=SimpleNamespace(total_token_count=2))
         fake.models.generate_content.side_effect=[response('begin'),response('begin Plot(Close); end;')]
