@@ -1,6 +1,6 @@
 # NTSL Studio
 
-Aplicação pessoal em português para criar, revisar e versionar robôs e indicadores do Profit Pro. A compilação e a simulação acontecem no Profit. O Studio não opera na corretora.
+Aplicação pessoal em português para criar, revisar, simular e versionar robôs e indicadores do Profit Pro. A compilação oficial acontece no Profit. O Studio não opera na corretora.
 
 ## Instalação
 
@@ -22,6 +22,16 @@ Abra [localhost:3080](http://localhost:3080). Aguarde a primeira sincronização
 4. Após compilar, confirme a compilação ou use **Corrigir erro do Profit** e cole o log referente à versão aberta. A verificação local é parcial e pode emitir falsos positivos. Confira as regras e teste no simulador antes de qualquer uso real.
 5. Em Backtest, envie o CSV da aba Operações com Abertura e Res. Operação em reais. Confira as linhas ignoradas. O saldo e o drawdown usam resultados ordenados por abertura. Horários sem informação de hora aparecem às 00h. A opção de análise envia as métricas e o código ao Gemini.
 6. Projetos permite exportar JSON com o histórico e importar cópias. Esse arquivo inclui conversas, código e relatórios. Guarde-o fora do Git.
+
+## Backtest local
+
+Abra um robô e selecione Backtest. Escolha uma série ou importe um CSV de candles com Data, Hora, Abertura, Máxima, Mínima e Fechamento. Selecione o intervalo, valor por ponto, custo por contrato para ida e volta e slippage em pontos por lado. Clique em Executar backtest. O último resultado da simulação e o último relatório importado são mantidos separadamente. O CSV de candles não é salvo.
+
+Os históricos de terceiros são amostras fixas baixadas na primeira consulta e mantidas no volume cache. Veja [WIN 5 min](https://github.com/Bielhpp/MarketPrediction_WinfutBr-CandlestickChart), primeira planilha, [WDO 5 min](https://github.com/cpjost/MME9-WDOFUT) e [WIN/WDO 15 min](https://github.com/geansm2/win-arbitrage-research). As séries podem ter ajustes, lacunas e preços diferentes dos contratos efetivos.
+
+O interpretador local é restrito a entradas numéricas, variáveis, condições, OHLC, Media e MediaExp de preços, índices históricos constantes e ordens a mercado. A média exponencial é iniciada com a média simples. A posição pode atravessar pregões. O sinal no fechamento é executado na próxima abertura. A última posição é encerrada no último fechamento. Os preços na tabela são brutos e o resultado líquido desconta custos e deslizamento. O drawdown considera operações encerradas. Não há simulação de book, margem, impostos, ordens pendentes, stops, parciais, múltiplas ordens por candle ou rolagem de contratos. O motor não reproduz todas as semânticas de NTSL. Use esses resultados como estimativas.
+
+Para o teste de interface, execute `node tests/backtest.mjs` com Chrome e playwright-core instalados.
 
 ## Provedores e servidor local
 

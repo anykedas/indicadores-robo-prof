@@ -41,7 +41,7 @@ try {
       buffer: Buffer.from("Abertura;Res. Operação\n12/12/2025 10:12;25,00"),
     });
   await page.getByText("Resultado (R$)").waitFor();
-  await page.getByText("Analisar com Gemini").waitFor();
+  await page.getByText("Analisar com IA").waitFor();
   await page.waitForTimeout(500);
   const projects = await (
     await page.request.get(base + "/api/projects", { headers })

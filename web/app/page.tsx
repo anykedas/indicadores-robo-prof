@@ -1,5 +1,6 @@
 "use client";
 import Knowledge from "./Library";
+import Simulator, { Trades } from "./Simulator";
 import React, { useEffect, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import { Button as B } from "./button";
@@ -104,6 +105,7 @@ function version(code: string, label: string, errors: string[] = []) {
 }
 export default function App() {
   const [page, go] = useState(0),
+    [showLocal, showSimulation] = useState(true),
     [provider, P] = useState("Gemini"),
     [base, Base] = useState(""),
     [pending, setPending] = useState(""),
@@ -132,7 +134,8 @@ export default function App() {
     timer = useRef<any>(null);
   const p = list.find((x) => x.id === id),
     v = p?.versions.at(-1),
-    report = p?.report;
+    report =
+      showLocal && p?.simulation ? p.simulation : p?.report || p?.simulation;
   function say(t: string) {
     M(t);
     clearTimeout(timer.current);
@@ -202,6 +205,7 @@ export default function App() {
     save({ ...p, ...d, updated: stamp() });
   }
   function open(x: any) {
+    showSimulation(true);
     setFailure("");
     I(x.id);
     go(4);
@@ -310,6 +314,7 @@ export default function App() {
     form.append("file", file);
     await run(async () => {
       const result = await api(type, form);
+      if (type === "report") showSimulation(false);
       if (type === "report")
         patch({
           report: {
@@ -1231,21 +1236,43 @@ export default function App() {
         )}
         {page === 5 && p && (
           <section>
-            <h1>Backtest</h1>
+            <h1>Backtest · {p.title}</h1>
+            {p.kind === "Robô" && (
+              <Simulator
+                key={p.id}
+                project={p}
+                api={api}
+                save={(simulation: any) => {
+                  patch({ simulation });
+                  showSimulation(true);
+                }}
+              />
+            )}
             <p>
-              {p.title} · Exporte o CSV da aba Operações do Profit com o
-              resultado financeiro por operação.
+              Também é possível importar um relatório de operações já
+              executadas.
             </p>
             <div className="tools my-4">
               {fileButton("Importar CSV", ".csv", (f) => upload(f, "report"))}
               <B onClick={() => go(4)}>Voltar ao editor</B>
+              {p.report && p.simulation && (
+                <B onClick={() => showSimulation(!showLocal)}>
+                  {showLocal
+                    ? "Exibir relatório importado"
+                    : "Exibir simulação local"}
+                </B>
+              )}
             </div>
             {report && (
               <>
                 <h3>
-                  {report.file} · v{report.version}{" "}
+                  {report.file} ·{" "}
+                  {typeof report.version === "number"
+                    ? "v" + report.version
+                    : report.version}{" "}
                   {report.code !== p.code ? "• código atual diferente" : ""}
                 </h3>
+                {report.trades && <Trades report={report} />}
                 <div className="stats">
                   {Object.entries(report.stats).map(([k, n]: any) => (
                     <article key={k}>
@@ -1286,6 +1313,14 @@ export default function App() {
                           report.stats,
                           report.days,
                           report.hours,
+                          {
+                            source: report.file,
+                            bars: report.bars,
+                            first: report.first,
+                            last: report.last,
+                            fee: report.fee,
+                            slip: report.slip,
+                          },
                         ]),
                       true,
                     )

@@ -31,6 +31,7 @@ def validate(code,kind,refs):
                 continue
             name,n,start=stack.pop()
             if not name or name in names or name in 'if then else and or not while until for do to'.split(): continue
+            if re.fullmatch(r'plot(?:[2-9]|[1-9]\d)',name) and 'plot' in refs: name='plot'
             if name not in refs:
                 errors.append(f'Função não encontrada no manual: {name}.')
                 continue
