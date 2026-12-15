@@ -10,5 +10,6 @@ __pycache__/
 *.key
 *.dump
 backups/
+benchmarks/replay.json
 data/
 test-results/

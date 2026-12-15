@@ -4,6 +4,10 @@ Aplicação pessoal em português para criar, revisar, simular e versionar robô
 
 ## Instalação
 
+No Windows, instale o Docker Desktop com contêineres Linux, [baixe o ZIP](https://github.com/anykedas/indicadores-robo-prof/archive/refs/heads/main.zip) e extraia-o. Na pasta que contém compose.yaml, abra o PowerShell e execute `powershell -NoProfile -ExecutionPolicy Bypass -File .\Iniciar.ps1` após conferir o script. O comando vale só para esse processo. Também é possível usar os comandos Docker abaixo, sem executar o script. Não é preciso instalar Node nem Python no Windows.
+
+Para levar seus projetos a outro computador, use Projetos → Backup no antigo e Projetos → Importar no novo. O JSON contém código, versões, confirmações, logs, conversas e resultados. A importação cria cópias, portanto importe uma única vez. Transfira-o em privado. Reconfigure os provedores e reenvie eventuais documentos pessoais. Os exemplos e o manual são baixados no primeiro uso. As séries são baixadas sob demanda. Não compartilhe o banco, as chaves ou os backups pelo GitHub.
+
 Com o Docker Desktop em modo Linux e o Docker Compose disponíveis, execute na raiz do projeto
 
 ```powershell
@@ -24,6 +28,12 @@ Abra [localhost:3080](http://localhost:3080). Aguarde a primeira sincronização
 6. Projetos permite exportar JSON com o histórico e importar cópias. Esse arquivo inclui conversas, código e relatórios. Guarde-o fora do Git.
 
 ## Backtest local
+
+Em **Analisar com IA**, a análise aparece no próprio relatório, com opção de nova tentativa. O Studio envia ao provedor as métricas, horários agrupados, dias e parâmetros, sem código, arquivo bruto ou histórico do chat. Os resultados de IA são salvos separadamente no relatório importado e na simulação local.
+
+### Ranking da biblioteca
+
+Abra [o ranking local](http://localhost:3080/ranking.html) ou o arquivo web/public/ranking.html. O estudo é fixo e reúne quatro cenários por arquivo. A página tem filtros e exportação em CSV. Em [benchmarks](benchmarks/README.md) estão resultados, metodologia e instruções de reprodução. As adaptações experimentais do lote não fazem parte do interpretador interativo.
 
 Abra um robô e selecione Backtest. Escolha uma série ou importe um CSV de candles com Data, Hora, Abertura, Máxima, Mínima e Fechamento. Selecione o intervalo, valor por ponto, custo por contrato para ida e volta e slippage em pontos por lado. Clique em Executar backtest. O último resultado da simulação e o último relatório importado são mantidos separadamente. O CSV de candles não é salvo.
 

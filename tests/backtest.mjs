@@ -47,8 +47,31 @@ try {
       buffer: Buffer.from("Abertura;Res. Operação\n12/12/2025 10:12;25,00"),
     });
   await click("Exibir simulação local");
-  assert.equal(project.simulation.trades[0].net, 2);
+  assert.equal(project.simulation.trades[0].net, 1);
   assert.equal(project.report.stats["Resultado (R$)"], 25);
+  let attempts=0;
+  await p.route("**/api/analysis", async route=>{
+    const req=route.request().postDataJSON();
+    assert.equal(req.stats["Resultado (R$)"],1);
+    assert(!("code" in req));
+    if(++attempts===1)return route.fulfill({status:503,json:{detail:"Servidor em manutenção"}});
+    return route.fulfill({json:{provider:"Teste",model:"mock",message:"Resultado de teste ok"}});
+  });
+  await click("Analisar com IA");
+  await p.getByText(/Servidor em manutenção/).waitFor();
+  await click("Tentar novamente");
+  await p.getByText("Resultado de teste ok").waitFor();
+  await p.waitForFunction(()=>document.body.innerText.includes("Resultado de teste ok"));
+  await click("Exibir relatório importado");
+  assert.equal(await p.getByText("Resultado de teste ok").count(),0);
+  await click("Exibir simulação local");
+  await p.getByText("Resultado de teste ok").waitFor();
+  await p.goto("http://localhost:3080/ranking.html");
+  assert.equal(await p.locator("tbody tr").count(),7);
+  await p.locator("#scope").selectOption("all");
+  assert.equal(await p.locator("tbody tr").count(),240);
+  await p.locator("#market").selectOption("WIN5");
+  assert.equal(await p.locator("tbody tr").count(),60);
   console.log("Backtest OK");
 } finally {
   await browser.close();

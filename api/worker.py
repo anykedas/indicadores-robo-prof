@@ -41,7 +41,7 @@ def index():
 retry=0
 examples_retry=0
 while True:
-    if time.time()>examples_retry:
+    if time.time()>examples_retry and (get('manual') or retry):
         try:
             refresh()
             examples_retry=time.time()+86400

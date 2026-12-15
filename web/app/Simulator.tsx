@@ -8,12 +8,12 @@ const markets: Record<string, string> = {
   WDO15: "WDO • 15 min",
   CSV: "Meu CSV de candles",
 };
-export default function Simulator({ api, project, save }: any) {
-  const [key, K] = useState("WIN5"),
+export default function Simulator({ api, project, save, locked }: any) {
+  const [key, K] = useState<string>(project.simulation?.key || "WIN5"),
     [meta, M] = useState<any>(),
     [file, F] = useState<File>(),
     [point, P] = useState("0.20"),
-    [fee, C] = useState("0"),
+    [fee, C] = useState(String(project.simulation?.fee ?? 1)),
     [slip, S] = useState("0"),
     [start, A] = useState(""),
     [end, Z] = useState(""),
@@ -25,6 +25,17 @@ export default function Simulator({ api, project, save }: any) {
     E("");
     A("");
     Z("");
+    S(
+      String(
+        project.simulation?.key === key
+          ? project.simulation.slip
+          : key.startsWith("WDO")
+            ? 0.5
+            : key.startsWith("WIN")
+              ? 5
+              : 0,
+      ),
+    );
     P(key.startsWith("WDO") ? "10" : "0.20");
     if (key !== "CSV")
       api("history/" + key)
@@ -61,6 +72,7 @@ export default function Simulator({ api, project, save }: any) {
       const result = await api("simulate", data);
       save({
         ...result,
+        key,
         file: key === "CSV" ? file?.name : markets[key],
         url: meta?.url,
         code: project.code,
@@ -189,6 +201,7 @@ export default function Simulator({ api, project, save }: any) {
       <B
         className="primary mt-4"
         disabled={
+          locked ||
           busy ||
           !project.code ||
           (key === "CSV" ? !file : !meta) ||

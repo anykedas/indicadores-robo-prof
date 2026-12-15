@@ -1,0 +1,44 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ranking NTSL • 60 robôs</title>
+<style>
+*{box-sizing:border-box}body{background:#0b1119;color:#ebf4fb;margin:auto;padding:4vw;max-width:1450px;font:15px/1.55 system-ui}h1{letter-spacing:-.045em;font-size:clamp(27px,4vw,48px);margin:10px 0}b,a,summary{color:#5be1ba;text-decoration:none}a:hover{text-decoration:underline}p,small{color:#afc2d4}section,details{border:1px solid #2b3b4c;background:#111c28;padding:18px;border-radius:14px;margin:16px 0}nav{display:flex;gap:10px;flex-wrap:wrap;align-items:end}label{flex:1}select,input,button{display:block;width:100%;font:inherit;padding:11px;border:1px solid #394959;border-radius:8px;background:#111c28;color:inherit}button{background:#5be1ba;color:#081c1b;width:auto;font-weight:bold;cursor:pointer}summary{cursor:pointer}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;font-size:14px}td,th{border-bottom:1px solid #263442;padding:12px 10px}th{color:#9fb5c6;position:sticky;top:0;background:#142132}td:nth-child(2),th:nth-child(2){text-align:left}td:nth-child(2){white-space:normal;min-width:230px}td small{display:block;font-size:11px}tr:hover{background:#162332}.neg{color:#ffab95}.pos{color:#5be1ba}.grid{max-height:72vh;overflow:auto}strong{color:#fff}
+</style>
+<b>NTSL STUDIO / PESQUISA HISTÓRICA</b><h1>60 robôs em quatro históricos</h1>
+<p>240 simulações locais em 105.133 candles. Apenas os resultados comparáveis entram na classificação principal. Os testes não foram compilados no Profit. Selecione “Todos os testes” para inspecionar inclusive adaptações e amostras insuficientes.</p>
+<section><strong>Como ler</strong> · Quanto maior o lucro líquido por real de drawdown, melhor a relação histórica. Compare dentro do mesmo período. O drawdown de operações encerradas pode esconder perdas durante posições abertas. Veja também a coluna DD por candle.</section>
+<nav>
+<label>Histórico<select id="market"><option value="">Todos</option><option>WIN5</option><option>WIN15</option><option>WDO5</option><option>WDO15</option></select></label>
+<label>Seleção<select id="scope"><option value="rank">Ranking principal</option><option value="all">Todos os testes</option><option value="lab">Experimentais</option><option value="sample">Amostra insuficiente</option></select></label>
+<label>Ordenar por<select id="sort"><option value="ratio">Lucro / DD</option><option value="net">Maior lucro</option><option value="dd">Menor DD</option><option value="mtm">Menor DD por candle</option><option value="n">Operações</option></select></label>
+<label>Buscar<input id="search" placeholder="Nome do robô"></label>
+<button id="export">Exportar CSV</button></nav>
+<p id="summary"></p>
+<div class="grid"><table><thead><tr><th>#</th><th>Estratégia / fonte</th><th>Série</th><th>Líquido R$</th><th>DD R$</th><th>Lucro / DD</th><th>DD por candle R$</th><th>Saídas</th><th>Acerto</th><th>Máx. contratos</th></tr></thead><tbody id="results"></tbody></table></div>
+<details open><summary>Método e limitações</summary>
+<p>WIN5 • 12/06/2023 a 17/10/2023. WDO5 • 20/03/2024 a 04/03/2026. WIN15 e WDO15 • 28/12/2023 a 06/02/2026. Dados públicos de terceiros, com possíveis ajustes, lacunas e efeitos de rolagem. O histórico de cinco minutos é diferente para cada ativo.</p>
+<p>Ranking principal: lucro positivo, 30 saídas ou mais, um contrato, ordens a mercado e regras reproduzíveis sem reconstrução de preços intrabar. As fórmulas dos indicadores são aproximações. Séries duplicadas de negociação não ganham outra posição. A seleção foi feita após observar a amostra e não constitui validação fora dela.</p>
+<p>Ordens a mercado na abertura seguinte. Saldo inicial zero, marcação no fechamento, zeragem final e sem zeragem diária imposta. Custo de R$ 1 por contrato fechado e slippage por lado de 5 pontos no WIN (R$ 0,20/ponto) ou 0,5 no WDO (R$ 10/ponto). DD é a maior queda do saldo desde um pico. DD por candle acompanha a posição aberta a cada fechamento, sem medir o pior preço intrabar.</p>
+<p>PhiCube usa amplitudes de 34, 72 e 144 candles. Compra tem prioridade se os dois sinais coincidirem. Uma ordem oposta fecha a posição, sem reversão automática. BollingerBuyer usa média ponderada de 20 e três desvios populacionais. O código usa o fechamento anterior em uma das regras de saída.</p>
+<p>Experimentais: simulações adaptadas, não equivalentes ao Profit. Ordens pendentes duram um candle. Ao tocar dois níveis de saída, usa-se o mais desfavorável. Entradas simultâneas conflitantes são descartadas. Stops no lado de ganho podem ter sido interpretados como alvos. Não há garantia de execução de stops limitados, filas, grade, parciais ou Renko. Para scripts sem regra de saída, uma liquidação final não mede capacidade de negociação. As linhas com menos de 30 saídas ficam separadas.</p>
+</details>
+<script>
+const data=__DATA__;
+const $=id=>document.getElementById(id),fmt=x=>x==null?'—':x.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+let visible=[];
+function draw(){
+ const scope=$('scope').value,key=$('sort').value;
+ visible=data.filter(x=>(!$('market').value||x.key===$('market').value)&&(scope==='all'||x.group===scope)&&x.name.toLowerCase().includes($('search').value.toLowerCase()));
+ visible.sort((a,b)=>a[key]==null?1:b[key]==null?-1:(a[key]-b[key])*(['mtm','dd'].includes(key)?1:-1)||b.net-a.net)
+ $('summary').textContent=visible.length+' resultados • '+visible.filter(x=>x.net>0).length+' positivos • clique no nome para consultar o original no GitHub.';
+ const body=$('results');body.replaceChildren();
+ visible.forEach((r,i)=>{
+ const tr=body.insertRow();const put=t=>{const td=tr.insertCell();td.textContent=t;return td};
+ put(i+1);const td=put('');const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noreferrer';a.textContent=r.name;td.append(a);const sub=document.createElement('small');sub.textContent=r.note;td.append(sub);
+ put(r.key);put(fmt(r.net)).className=r.net>0?'pos':'neg';put(fmt(r.dd));put(fmt(r.ratio));put(fmt(r.mtm));put(r.n);put(r.n?fmt(r.win)+'%':'—');put(r.maxqty)
+ })
+}
+document.querySelectorAll('select,input').forEach(e=>e.oninput=draw);
+$('export').onclick=()=>{
+ const text=['Robô;Série;Líquido;DD;Lucro/DD;DD candle;Saídas;Acerto %;Máx contratos;Observação;Fonte',...visible.map(r=>[r.name,r.key,r.net,r.dd,r.ratio,r.mtm,r.n,r.win,r.maxqty,r.note,r.url].map(v=>typeof v==='number'?String(v).replace('.',','):'"'+String(v??'').replaceAll('"','""')+'"').join(';'))].join('\r\n')
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/csv'}));a.download='ranking-ntsl.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};draw()
+</script></html>

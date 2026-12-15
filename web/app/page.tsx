@@ -1,4 +1,5 @@
 "use client";
+import Analysis from "./Analysis";
 import Knowledge from "./Library";
 import Simulator, { Trades } from "./Simulator";
 import React, { useEffect, useState, useRef } from "react";
@@ -245,22 +246,21 @@ export default function App() {
       );
     });
   }
-  function send(text = draft, analysis = false) {
+  function send(text = draft) {
     if (!text.trim() || busy) return;
     if (!st.model) {
       say("Conecte um modelo nas configurações.");
       return;
     }
     run(async () => {
-      const prompt =
-        log && !analysis
-          ? "Corrija o código completo usando o log do Profit:\n" + text
-          : text;
+      const prompt = log
+        ? "Corrija o código completo usando o log do Profit:\n" + text
+        : text;
       setPending(prompt);
       setFailure("");
       const versions = p.versions.slice();
       let fixOf = v?.profitLog ? versions.length - 1 : v?.fixOf;
-      if (log && !analysis && p.code) {
+      if (log && p.code) {
         if (p.code !== v?.code) versions.push(version(p.code, "Edição manual"));
         fixOf = versions.length - 1;
         versions[fixOf] = {
@@ -275,7 +275,7 @@ export default function App() {
       const r = await api("chat", {
         prompt,
         kind: p.kind,
-        code: analysis ? report.code : p.code,
+        code: p.code,
         history: p.messages
           .slice(-16)
           .map(({ role, text }: any) => ({ role, text })),
@@ -292,7 +292,7 @@ export default function App() {
         { role: "Você", text: prompt },
         { role: st.provider, text: r.message, sources: r.sources },
       ];
-      const code = analysis ? "" : r.code;
+      const code = r.code;
       if (code) {
         if (p.code && p.code !== versions.at(-1)?.code)
           versions.push(version(p.code, "Edição manual"));
@@ -686,6 +686,9 @@ export default function App() {
             {page === 2 && (
               <>
                 <h1>Central NTSL</h1>
+                <a href="/ranking.html" target="_blank" rel="noreferrer">
+                  Ranking da biblioteca • 60 robôs × 4 históricos ↗
+                </a>
                 <Knowledge api={api} say={say} />
                 <article>
                   <h3>
@@ -1237,9 +1240,13 @@ export default function App() {
         {page === 5 && p && (
           <section>
             <h1>Backtest · {p.title}</h1>
+            <a href="/ranking.html" target="_blank" rel="noreferrer">
+              Comparar estratégias da biblioteca ↗
+            </a>
             {p.kind === "Robô" && (
               <Simulator
                 key={p.id}
+                locked={busy}
                 project={p}
                 api={api}
                 save={(simulation: any) => {
@@ -1254,9 +1261,11 @@ export default function App() {
             </p>
             <div className="tools my-4">
               {fileButton("Importar CSV", ".csv", (f) => upload(f, "report"))}
-              <B onClick={() => go(4)}>Voltar ao editor</B>
+              <B disabled={busy} onClick={() => go(4)}>
+                Voltar ao editor
+              </B>
               {p.report && p.simulation && (
-                <B onClick={() => showSimulation(!showLocal)}>
+                <B disabled={busy} onClick={() => showSimulation(!showLocal)}>
                   {showLocal
                     ? "Exibir relatório importado"
                     : "Exibir simulação local"}
@@ -1301,33 +1310,27 @@ export default function App() {
                     </div>
                   </article>
                 ))}
-                <B
-                  disabled={busy}
-                  className="primary"
-                  onClick={() =>
-                    send(
-                      "Analise este relatório de backtest da versão " +
-                        report.version +
-                        " sem modificar o código: " +
-                        JSON.stringify([
-                          report.stats,
-                          report.days,
-                          report.hours,
-                          {
-                            source: report.file,
-                            bars: report.bars,
-                            first: report.first,
-                            last: report.last,
-                            fee: report.fee,
-                            slip: report.slip,
-                          },
-                        ]),
-                      true,
-                    )
+                <Analysis
+                  key={
+                    p.id +
+                    report.file +
+                    report.version +
+                    (report.trades ? "local" : "import")
                   }
-                >
-                  Analisar com IA
-                </B>
+                  report={report}
+                  api={api}
+                  busy={busy}
+                  run={run}
+                  provider={st.provider}
+                  save={(analysis: any) =>
+                    patch({
+                      [report === p.simulation ? "simulation" : "report"]: {
+                        ...report,
+                        analysis,
+                      },
+                    })
+                  }
+                />
               </>
             )}
           </section>
