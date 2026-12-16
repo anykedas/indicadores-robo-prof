@@ -1246,6 +1246,21 @@ export default function App() {
             {p.kind === "Robô" && (
               <Simulator
                 key={p.id}
+                apply={(optimization: any) => {
+                  const versions = [...p.versions];
+                  if (versions.at(-1)?.code !== p.code)
+                    versions.push(version(p.code, "Antes da otimização"));
+                  versions.push(
+                    version(
+                      optimization.code,
+                      "Walk-Forward · " + optimization.market,
+                    ),
+                  );
+                  patch({ optimization, versions, code: optimization.code });
+                  say(
+                    "Versão otimizada salva. Execute o backtest para avaliar o código fixo.",
+                  );
+                }}
                 locked={busy}
                 project={p}
                 api={api}

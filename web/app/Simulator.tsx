@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button as B } from "./button";
 import { Play } from "lucide-react";
+import Optimizer from "./Optimizer";
 const markets: Record<string, string> = {
   WIN5: "WIN • 5 min",
   WIN15: "WIN • 15 min",
@@ -8,7 +9,7 @@ const markets: Record<string, string> = {
   WDO15: "WDO • 15 min",
   CSV: "Meu CSV de candles",
 };
-export default function Simulator({ api, project, save, locked }: any) {
+export default function Simulator({ api, project, save, locked, apply }: any) {
   const [key, K] = useState<string>(project.simulation?.key || "WIN5"),
     [meta, M] = useState<any>(),
     [file, F] = useState<File>(),
@@ -192,10 +193,11 @@ export default function Simulator({ api, project, save, locked }: any) {
         </p>
         <p>
           Suporta um subconjunto de NTSL com variáveis, condições, OHLC, médias
-          simples e exponenciais, histórico e ordens a mercado. Ordens
-          simultâneas, stops, alvos limitados, execução intrabar e funções não
-          implementadas exigem outro motor. O resultado não equivale à
-          compilação no Profit.
+          simples e exponenciais, Highest, Lowest, BollingerBands, histórico e
+          ordens a mercado. No PhiCube PreçoTempo, sinal contrário encerra a
+          posição e sinais repetidos são ignorados. Ordens simultâneas, stops,
+          alvos limitados, execução intrabar e funções não implementadas exigem
+          outro motor. O resultado não equivale à compilação no Profit.
         </p>
       </details>
       <B
@@ -215,6 +217,15 @@ export default function Simulator({ api, project, save, locked }: any) {
         {busy ? "Simulando…" : "Executar backtest"}
       </B>
       {!project.code && <p>Gere ou cole o código do robô no editor.</p>}
+      <Optimizer
+        key={project.code}
+        api={api}
+        file={file}
+        settings={{ code: project.code, key, point, fee, slip, start, end }}
+        disabled={locked || busy || (key === "CSV" ? !file : !meta)}
+        apply={apply}
+        previous={project.optimization}
+      />
       {error && (
         <p role="status" style={{ color: "#ffbf84" }}>
           Simulação não executada. {error} O resultado anterior foi preservado.

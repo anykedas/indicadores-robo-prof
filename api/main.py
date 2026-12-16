@@ -7,6 +7,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import FastAPI,HTTPException,UploadFile,Request,Form
 from market import SOURCES,history,metadata,csv_rows,normalize
 from simulator import simulate
+from optimizer import optimize,parameters
 import httpx
 from fastapi.responses import JSONResponse
 from pypdf import PdfReader
@@ -106,9 +107,16 @@ def market_history(key:str):
     except (ValueError,httpx.HTTPError):
         raise HTTPException(502,'Não foi possível carregar este histórico. Tente outra série ou importe seu CSV.')
 
+@app.post('/parameters')
+def detect(code:str=Form()):
+    try:
+        return parameters(code)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from None
+
 @app.post('/simulate')
 def backtest(code:str=Form(),key:str=Form(),point:float=Form(),fee:float=Form(),slip:float=Form(),
-             start:str=Form(''),end:str=Form(''),file:UploadFile|None=None):
+             start:str=Form(''),end:str=Form(''),file:UploadFile|None=None,optimization:str=Form('')):
     try:
         if key=='CSV' and file:
             raw=file.file.read(10000001)
@@ -117,6 +125,8 @@ def backtest(code:str=Form(),key:str=Form(),point:float=Form(),fee:float=Form(),
         elif key in SOURCES: rows=history(key)
         else: raise ValueError('Escolha uma série ou um CSV válido.')
         bars=[r for r in rows if (not start or str(r[0].date())>=start) and (not end or str(r[0].date())<=end)]
+        if optimization:
+            return optimize(code,bars,point,fee,slip,json.loads(optimization))
         return simulate(code,bars,point,fee,slip)
     except ValueError as exc: raise HTTPException(400,str(exc)) from None
     except (ArithmeticError,RecursionError,TypeError): raise HTTPException(400,'Operação inválida ou código complexo demais para o simulador.') from None

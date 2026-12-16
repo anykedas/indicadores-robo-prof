@@ -7,7 +7,7 @@ from report import summarize
 
 PARSER=Lark(r"""
 start: ["input" param+] ["var" decl+] block [";"|"."]
-param: NAME "(" NUMBER ")" ";"
+param: NAME "(" SIGNED_NUMBER ")" ";"
 decl: NAME ("," NAME)* ":" ("integer"|"float"|"boolean") ";"
 block: "begin" (stmt ";"?)* "end"
 ?stmt: block | "if" expr "then" stmt ["else" stmt] -> branch
@@ -26,13 +26,14 @@ block: "begin" (stmt ";"?)* "end"
 ?atom: "(" expr ")" | NUMBER -> const
      | "not" atom -> negate
      | "-" atom -> minus
-     | NAME "(" NAME_OR_NUM "," NAME ")" -> average
+     | NAME "(" arg "," arg ["," arg] ")" ["|" INT "|"] -> average
      | NAME "[" INT "]" -> previous
      | NAME ["(" ")"] -> read
 CMP: "<="|">="|"<>"|"="|">"|"<"
 ADD: "+"|"-"
 MUL: "*"|"/"
-NAME_OR_NUM: /[a-z_]\w*|[0-9]+/
+?arg: NAME | NUMBER
+%import common.SIGNED_NUMBER
 NAME: /[a-z_]\w*/
 %import common.INT
 %import common.NUMBER
@@ -85,7 +86,42 @@ class Strategy(Transformer):
             return self.series[name][-offset-1]
         return fn
 
-    def average(self,func,n,field):
+    def average(self,func,n,field,*extra):
+        def value(x):
+            return self.params[x] if x in self.params else float(x)
+        if func in ('highest','lowest','bollingerbands'):
+            import numpy as np
+            if func=='bollingerbands':
+                if len(extra)!=2 or extra[1] not in ('0','1'):raise ValueError('Confira a banda selecionada.')
+                deviation,mode=value(n),value(extra[0])
+                if mode not in range(4):raise ValueError('Modo de Bollinger deve ser de 0 a 3.')
+                n,field=field,'close'
+            elif extra:raise ValueError('Argumentos inválidos.')
+            else:n,field=field,n
+            size=value(n)
+            if field not in SERIES or not 1<=size<=10000 or not size.is_integer():raise ValueError('Janela ou série inválida.')
+            size=int(size)
+            key=func,n,field,extra
+            if key not in self.cache:
+                if len(self.cache)>=16 or size*len(self.bars)>30000000:raise ValueError('Reduza as janelas ou o histórico.')
+                data=np.array([b[SERIES[field]] for b in self.bars],dtype=float)
+                out=np.full(len(data),np.nan)
+                if len(data)>=size:
+                    w=np.lib.stride_tricks.sliding_window_view(data,size)
+                    if func=='highest':result=w.max(1)
+                    elif func=='lowest':result=w.min(1)
+                    else:
+                        center=w.mean(1)
+                        if mode in (1,2):
+                            alpha=2/(size+1) if mode==1 else 1/size
+                            for i in range(1,len(center)):
+                                center[i]=alpha*data[i+size-1]+(1-alpha)*center[i-1]
+                        elif mode==3:center=w@np.arange(1,size+1)/(size*(size+1)/2)
+                        result=center+w.std(1)*deviation*(1 if extra[1]=='0' else -1)
+                    out[size-1:]=result
+                self.cache[key]=out
+            return lambda:self.cache[key][self.i]
+        if extra:raise ValueError('Argumentos de média inválidos.')
         if func not in ('media','mediaexp') or field not in SERIES:
             raise ValueError(f'Função ou série não suportada: {func}({n},{field})')
         period=float(n) if n.isdigit() else self.params.get(n,0)
@@ -112,11 +148,16 @@ class Strategy(Transformer):
         return execute
 
     def action(self,name,qty=None):
+        if name=='studio_plot_ignored':return lambda:None
         if name not in ORDERS:raise ValueError(f'Ordem ou comando não suportado: {name}. Use o relatório do Profit.')
         direction=ORDERS[name]
         self.orders.add(direction)
         def execute():
+            if self.i<self.start_at:return
             if self.next is not None:raise ValueError('Múltiplas ordens no mesmo candle não são suportadas.')
+            if self.opposite and direction and self.pos and not qty:
+                if self.pos*direction<0:self.next=0
+                return
             if direction and self.pos:raise ValueError('Aumento ou reversão de posição não suportado.')
             if not direction and (not self.pos or name=='selltocoveratmarket' and self.pos<0 or name=='buytocoveratmarket' and self.pos>0):
                 raise ValueError('Saída incompatível com a posição.')
@@ -138,11 +179,14 @@ class Strategy(Transformer):
         return execute
 
 
-def simulate(code,bars,point,fee,slip):
+def simulate(code,bars,point,fee,slip,start_at=0,compact=False):
     if len(code)>30000 or len(bars)<2:raise ValueError('Confira tamanho do código e período selecionado.')
     if not (0<point<=100000 and 0<=fee<=100000 and 0<=slip<=100000):raise ValueError('Valores financeiros inválidos.')
     source=re.sub(r'//[^\n]*|\{.*?\}|\(\*.*?\*\)',' ',code.lower(),flags=re.S)
     s=Strategy(bars)
+    s.start_at=start_at
+    s.opposite=all(x in source for x in ('diffval4','diffval3','diffval2','highest','lowest','sellshortatmarket','buyatmarket'))
+    source=re.sub(r'\b(?:setplotcolor|setplotwidth|plot\d*)\s*\([\w\s,.]+\)(?=\s*;)', 'studio_plot_ignored',source)
     try:
         tree=PARSER.parse(source)
         if len(list(tree.iter_subtrees()))*len(bars)>30000000:raise ValueError('Reduza o intervalo de datas.')
@@ -155,6 +199,10 @@ def simulate(code,bars,point,fee,slip):
     pnl=[]
     def close(dt,price,forced):
         result=round(((price-s.price)*s.pos-2*slip*abs(s.pos))*point-fee*abs(s.pos),2)
+        if compact:
+            events.append(result)
+            s.pos=0
+            return
         pnl.append((s.enter,Decimal(str(result))))
         events.append(dict(start=str(s.enter),end=str(dt),qty=s.pos,entry=s.price,exit=price,net=result,forced=forced))
         s.pos=0
@@ -171,5 +219,6 @@ def simulate(code,bars,point,fee,slip):
                    true=True,false=False,buyprice=s.price if s.pos>0 else 0,sellprice=s.price if s.pos<0 else 0)
         step()
     if s.pos:close(dt,c,True)
+    if compact:return events
     return dict(**summarize(pnl),trades=events,params=s.params,bars=len(bars),first=str(bars[0][0]),last=str(bars[-1][0]),
                 point=point,fee=fee,slip=slip)

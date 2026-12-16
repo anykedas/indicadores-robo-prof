@@ -27,6 +27,16 @@ Abra [localhost:3080](http://localhost:3080). Aguarde a primeira sincronização
 5. Em Backtest, envie o CSV da aba Operações com Abertura e Res. Operação em reais. Confira as linhas ignoradas. O saldo e o drawdown usam resultados ordenados por abertura. Horários sem informação de hora aparecem às 00h. A opção de análise envia as métricas e o código ao Gemini.
 6. Projetos permite exportar JSON com o histórico e importar cópias. Esse arquivo inclui conversas, código e relatórios. Guarde-o fora do Git.
 
+## Otimizador automático
+
+Em um projeto de robô, abra **Backtest**, escolha a série ou CSV e confira datas, custos e slippage. Clique em **Detectar parâmetros**. Revise a grade sugerida antes de clicar em **Otimizar robô**. Separe alternativas por vírgulas, com ponto decimal. Um valor único mantém o campo fixo. Mantenha quantidades fixas para comparar com a mesma exposição.
+
+- O reconhecimento cobre inputs numéricos usados, comparações simples com constantes à direita e argumentos numéricos de Media, MediaExp, Highest, Lowest e BollingerBands. Janelas literais iguais são alteradas juntas. Para controlar períodos iguais separadamente, use inputs com nomes distintos. O interpretador aceita apenas o subconjunto local. No PhiCube PreçoTempo, um sinal contrário fecha a posição e sinais repetidos são ignorados.
+- A grade aceita 2 a 64 combinações, com até 12 milhões de combinações × candles × etapas e orçamento de 260 segundos. Para séries longas reduza os intervalos. O primeiro treino usa a primeira metade dos pregões. Cada uma das 2 a 5 etapas seguintes testa em pregões distintos, ampliando o treino com todos os pregões já observados. O teste começa sem posição, com indicadores aquecidos, e liquida no fechamento final da etapa.
+- Após o mínimo de operações, a seleção prioriza lucro positivo, depois melhora simultânea de lucro e drawdown realizado frente ao original, depois lucro dividido pelo drawdown com piso de R$ 1. Sem lucro positivo, mostra a alternativa de menor prejuízo. A validação compara os resultados líquidos concatenados com o original nos mesmos intervalos. Revisar grades repetidamente com base nesses testes reduz sua independência.
+- Monte Carlo gera 1.000 sequências do mesmo tamanho por sorteio com reposição das operações líquidas de teste, com semente 42. P5 é o percentil 5 do resultado e P95 o percentil 95 do drawdown realizado. O sorteio não preserva dependência temporal nem estima perdas intrabar.
+- Copie ou baixe o NTSL da última etapa ou use **Salvar como nova versão** para guardar o estudo no projeto e abrir o código ajustado preservando o original. O resultado agregado usa parâmetros diferentes ao longo do tempo. Execute um novo backtest para avaliar a versão fixa e confira a compilação no Profit.
+
 ## Backtest local
 
 Em **Analisar com IA**, a análise aparece no próprio relatório, com opção de nova tentativa. O Studio envia ao provedor as métricas, horários agrupados, dias e parâmetros, sem código, arquivo bruto ou histórico do chat. Os resultados de IA são salvos separadamente no relatório importado e na simulação local.
@@ -39,7 +49,7 @@ Abra um robô e selecione Backtest. Escolha uma série ou importe um CSV de cand
 
 Os históricos de terceiros são amostras fixas baixadas na primeira consulta e mantidas no volume cache. Veja [WIN 5 min](https://github.com/Bielhpp/MarketPrediction_WinfutBr-CandlestickChart), primeira planilha, [WDO 5 min](https://github.com/cpjost/MME9-WDOFUT) e [WIN/WDO 15 min](https://github.com/geansm2/win-arbitrage-research). As séries podem ter ajustes, lacunas e preços diferentes dos contratos efetivos.
 
-O interpretador local é restrito a entradas numéricas, variáveis, condições, OHLC, Media e MediaExp de preços, índices históricos constantes e ordens a mercado. A média exponencial é iniciada com a média simples. A posição pode atravessar pregões. O sinal no fechamento é executado na próxima abertura. A última posição é encerrada no último fechamento. Os preços na tabela são brutos e o resultado líquido desconta custos e deslizamento. O drawdown considera operações encerradas. Não há simulação de book, margem, impostos, ordens pendentes, stops, parciais, múltiplas ordens por candle ou rolagem de contratos. O motor não reproduz todas as semânticas de NTSL. Use esses resultados como estimativas.
+O interpretador local é restrito a entradas numéricas, variáveis, condições, OHLC, Media, MediaExp, Highest, Lowest e BollingerBands de preços, índices históricos constantes e ordens a mercado. A média exponencial é iniciada com a média simples. A posição pode atravessar pregões. O sinal no fechamento é executado na próxima abertura. A última posição é encerrada no último fechamento. Os preços na tabela são brutos e o resultado líquido desconta custos e deslizamento. O drawdown considera operações encerradas. Não há simulação de book, margem, impostos, ordens pendentes, stops, parciais, múltiplas ordens por candle ou rolagem de contratos. O motor não reproduz todas as semânticas de NTSL. Use esses resultados como estimativas.
 
 Para o teste de interface, execute `node tests/backtest.mjs` com Chrome e playwright-core instalados.
 
