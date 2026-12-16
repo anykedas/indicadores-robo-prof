@@ -758,24 +758,37 @@ export default function App() {
                   >
                     <option value="Gemini">Google AI Studio (Gemini)</option>
                     <option>LM Studio</option>
+                    <option>9Router</option>
                     <option>OpenRouter</option>
                     <option>OpenAI compatível</option>
                   </select>
-                  {["LM Studio", "OpenAI compatível"].includes(provider) && (
+                  {["LM Studio", "9Router", "OpenAI compatível"].includes(
+                    provider,
+                  ) && (
                     <>
                       <h3>URL base da API</h3>
                       <input
                         value={base}
                         placeholder={
-                          provider === "LM Studio"
-                            ? "http://192.168.1.50:1234/v1"
-                            : "https://servidor/v1"
+                          provider === "9Router"
+                            ? "192.168.1.50 ou http://192.168.1.50:20128/v1"
+                            : provider === "LM Studio"
+                              ? "http://192.168.1.50:1234/v1"
+                              : "https://servidor/v1"
                         }
                         onChange={(e) => {
                           Base(e.target.value);
                           G("");
                         }}
                       />
+                      {provider === "9Router" && (
+                        <p>
+                          Digite o IP do PC com o 9Router. Para IP local usamos
+                          HTTP, porta 20128 e /v1 por padrão. Use HTTP apenas em
+                          rede confiável. Se o servidor exigir autenticação,
+                          informe a chave do 9Router.
+                        </p>
+                      )}
                       {provider === "LM Studio" && (
                         <p>
                           Ative o servidor no LM Studio e permita acesso na rede
@@ -801,7 +814,9 @@ export default function App() {
                   )}
                   <h3 className="mt-6">
                     1. Chave de API{" "}
-                    {provider === "LM Studio" ? "(opcional)" : ""}
+                    {!["Gemini", "OpenRouter"].includes(provider)
+                      ? "(opcional)"
+                      : ""}
                   </h3>
                   <input
                     type="password"
@@ -819,9 +834,10 @@ export default function App() {
                       className="primary"
                       disabled={
                         busy ||
-                        (!key.trim() &&
-                          provider !== "LM Studio" &&
-                          !st.profiles?.[provider]?.models?.length)
+                        (["Gemini", "OpenRouter"].includes(provider)
+                          ? !key.trim() &&
+                            !st.profiles?.[provider]?.models?.length
+                          : !base.trim())
                       }
                       onClick={() => config({ key })}
                     >

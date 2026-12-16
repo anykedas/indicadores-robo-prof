@@ -1,4 +1,5 @@
 import base64
+import ipaddress
 import json
 import os
 import re
@@ -9,7 +10,18 @@ from fastapi import HTTPException
 from db import get,put
 
 ROUTER='https://openrouter.ai/api/v1'
-NAMES=('LM Studio','OpenRouter','OpenAI compatível')
+NAMES=('LM Studio','9Router','OpenRouter','OpenAI compatível')
+
+
+def local_host(host):
+    if host in ('localhost','host.docker.internal') or host.endswith('.local'):
+        return True
+    try:
+        ip=ipaddress.ip_address(host)
+        return ip.is_loopback or any(ip in ipaddress.ip_network(net) for net in
+            ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','fc00::/7'))
+    except ValueError:
+        return False
 
 
 def endpoint(provider, value):
@@ -18,16 +30,21 @@ def endpoint(provider, value):
     if provider not in NAMES:
         raise HTTPException(400,'Provedor desconhecido.')
     value=value.strip().rstrip('/')
-    if '://' not in value:
-        value=('http://' if provider=='LM Studio' else 'https://')+value
     try:
+        if '://' not in value:
+            host=urlsplit('//'+value).hostname or ''
+            value=('http://' if provider=='LM Studio' or local_host(host) else 'https://')+value
         url=urlsplit(value)
         if not url.hostname or url.username or url.password or url.query or url.fragment or url.scheme not in ('http','https'):
             raise ValueError()
-        if url.scheme=='http' and provider!='LM Studio':
+        if url.scheme=='http' and provider!='LM Studio' and not local_host(url.hostname):
             raise ValueError()
-        if url.hostname in ('localhost','127.0.0.1'):
-            value=value.replace(url.hostname,'host.docker.internal',1)
+        host='host.docker.internal' if url.hostname in ('localhost','127.0.0.1','::1') else url.hostname
+        port=url.port
+        if provider=='9Router' and url.scheme=='http' and port is None:
+            port=20128
+        authority=f'[{host}]' if ':' in host else host
+        value=url._replace(netloc=authority+(f':{port}' if port is not None else '')).geturl()
         return value if url.path else value+'/v1'
     except ValueError:
         raise HTTPException(400,'Informe a URL base do servidor. Para provedores externos use HTTPS.') from None
@@ -103,6 +120,8 @@ def configure(d,aes):
     if provider=='OpenRouter' and not p.get('secret'):
         raise HTTPException(400,'Informe a chave do OpenRouter.')
     result=Compatible(p,aes).request('/models')
+    if not isinstance(result,dict) or not isinstance(result.get('data'),list):
+        raise HTTPException(502,'Resposta inválida ao listar modelos. Confira a URL base da API.')
     models=[m['id'] for m in result.get('data',[]) if m.get('id') and
             'embed' not in m['id'].lower() and 'text' in (m.get('architecture') or {}).get('output_modalities',['text'])]
     if not models: raise HTTPException(400,'Nenhum modelo de texto disponível.')
